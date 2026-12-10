@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calculadora de materiales | Cálculo II</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&display=swap" rel="stylesheet">
+
+  <!-- KaTeX: fórmulas -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Chart.js: curva de costo -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+  <style>
+    /* =====================================================================
+       Paleta: papel técnico frío, tinta, y un color por material.
+       El amarillo de obra se reserva para marcar el punto óptimo.
+       ===================================================================== */
+    :root {
+      --paper: #F2F4F6;
+      --surface: #FFFFFF;
+      --ink: #17202A;
+      --muted: #5B6772;
+      --rule: #DCE2E7;
+      --rule-strong: #B9C3CB;
+      --steel: #2C5D7C;      /* acción principal y material base */
+      --steel-soft: #E6EEF3;
+      --optimum: #E3A008;    /* punto óptimo */
+      --m-base: #2C5D7C;
+      --m-tapa: #8C96A3;
+      --m-pared: #3F8F7A;
+      --m-lateral: #B5793A;
+      --m-rio: #5AA6CF;
+      --radius: 8px;
+    }
+
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      font-family: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      font-size: 15px;
+      line-height: 1.55;
+      color: var(--ink);
+      background: var(--paper);
+      font-variant-numeric: tabular-nums;
+    }
+    h1, h2, h3 { margin: 0; font-weight: 650; line-height: 1.2; font-variation-settings: "wdth" 88; }
+    p { margin: 0; }
+    button { font: inherit; color: inherit; }
+    :focus-visible { outline: 2px solid var(--steel); outline-offset: 2px; }
+
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+
+    /* ---------- Encabezado ---------- */
+    .masthead { background: var(--surface); border-bottom: 1px solid var(--rule); }
+    .masthead-top {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+      padding-top: 28px; padding-bottom: 20px;
+    }
+    .masthead h1 { font-size: 34px; letter-spacing: -0.015em; font-variation-settings: "wdth" 82; font-weight: 700; }
+    .masthead .lede { color: var(--muted); margin-top: 6px; max-width: 62ch; }
+    .btn-quiet {
+      background: none; border: 1px solid var(--rule-strong); border-radius: 6px;
+      padding: 8px 14px; cursor: pointer; font-size: 14px; white-space: nowrap;
+    }
+    .btn-quiet:hover { border-color: var(--ink); }
+
+    /* Selector de casos: pestañas con un dibujo de cada forma */
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); }
+    .tab {
+      display: flex; align-items: center; gap: 12px; text-align: left;
+      background: none; border: 0; border-bottom: 3px solid transparent;
+      padding: 12px 14px 13px; cursor: pointer; color: var(--muted);
+    }
+    .tab svg { flex: none; width: 40px; height: 32px; }
+    .tab svg * { stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linejoin: round; }
+    .tab .t-name { display: block; font-weight: 600; color: var(--ink); font-size: 15px; }
+    .tab .t-hint { display: block; font-size: 13px; }
+    .tab:hover { color: var(--ink); }
+    .tab.active { border-bottom-color: var(--steel); color: var(--steel); }
+    .tab.active .t-name { color: var(--steel); }
+
+    /* ---------- Enunciado ---------- */
+    .statement {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 24px;
+      padding: 22px 0 18px;
+    }
+    .statement p { font-size: 17px; max-width: 78ch; }
+    .link-btn { background: none; border: 0; color: var(--steel); cursor: pointer; padding: 4px 0; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
+
+    /* ---------- Rejilla principal ---------- */
+    .grid { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: start; }
+    .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); }
+    .panel-pad { padding: 20px; }
+    .panel h2 { font-size: 18px; }
+    .panel .sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
+
+    .inputs { position: sticky; top: 16px; }
+    .field { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+    .field:last-child { border-bottom: 0; }
+    .field-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+    .field label { font-size: 14px; }
+    .field-value { display: inline-flex; align-items: baseline; gap: 6px; }
+    .num {
+      width: 92px; text-align: right; font: inherit; font-weight: 600; font-size: 15px;
+      border: 1px solid var(--rule-strong); border-radius: 4px; padding: 4px 8px; background: var(--surface); color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    .num:focus { outline: 2px solid var(--steel); outline-offset: -1px; border-color: var(--steel); }
+    .unit { color: var(--muted); font-size: 13px; min-width: 34px; }
+
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; margin: 0; cursor: pointer;
+      --p: 50%;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px; border-radius: 2px;
+      background: linear-gradient(to right, var(--steel) var(--p), var(--rule) var(--p));
+    }
+    input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--rule); }
+    input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--steel); }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%;
+      background: var(--surface); border: 2px solid var(--steel);
+    }
+    input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--steel); }
+
+    .switch-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; font-size: 14px; }
+    .switch {
+      -webkit-appearance: none; appearance: none; position: relative; flex: none;
+      width: 38px; height: 22px; border-radius: 11px; background: var(--rule-strong); cursor: pointer; margin: 0;
+      transition: background .15s;
+    }
+    .switch::after {
+      content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+      background: #fff; transition: transform .15s;
+    }
+    .switch:checked { background: var(--steel); }
+    .switch:checked::after { transform: translateX(16px); }
+
+    .insight { margin-top: 4px; padding: 16px 20px 20px; border-top: 1px solid var(--rule); background: #FAFBFC; border-radius: 0 0 var(--radius) var(--radius); }
+    .insight h3 { font-size: 15px; margin-bottom: 6px; }
+    .insight p { font-size: 14px; color: #34404B; }
+
+    /* ---------- Resultado ---------- */
+    .result { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: end; padding: 22px 24px; border-bottom: 1px solid var(--rule); }
+    .result .label { color: var(--muted); font-size: 14px; }
+    .dims { font-size: 22px; font-weight: 600; font-variation-settings: "wdth" 88; margin-top: 2px; }
+    .check { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .cost { text-align: right; }
+    .cost-value {
+      font-size: 52px; line-height: 1; font-weight: 700; letter-spacing: -0.02em;
+      font-variation-settings: "wdth" 78; margin-top: 4px;
+      padding-bottom: 6px; border-bottom: 4px solid var(--optimum);
+    }
+
+    .figure { padding: 16px 24px 20px; }
+    .figure-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .figure-head h2 { font-size: 16px; }
+    .figure-head span { color: var(--muted); font-size: 13px; }
+    #geometry-canvas { display: block; width: 100%; height: 320px; margin-top: 8px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); margin-top: 6px; }
+    .legend span { display: inline-flex; align-items: center; gap: 7px; }
+    .sw { width: 12px; height: 12px; border-radius: 2px; display: inline-block; flex: none; }
+
+    .chart-block { border-top: 1px solid var(--rule); padding: 16px 24px 20px; }
+    .chart-box { position: relative; height: 240px; margin-top: 10px; }
+
+    /* ---------- Procedimiento ---------- */
+    .procedure { margin-top: 40px; }
+    .procedure > h2 { font-size: 26px; font-variation-settings: "wdth" 82; font-weight: 700; }
+    .procedure > p { color: var(--muted); margin-top: 4px; }
+    .steps { list-style: none; margin: 20px 0 0; padding: 0; }
+    .step { display: grid; grid-template-columns: 56px 1fr; position: relative; }
+    .step::before { content: ""; position: absolute; left: 17px; top: 36px; bottom: 0; width: 2px; background: var(--rule); }
+    .step:last-child::before { display: none; }
+    .step-n {
+      width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--steel); color: var(--steel);
+      display: flex; align-items: center; justify-content: center; font-weight: 700; background: var(--paper);
+      position: relative; z-index: 1;
+    }
+    .step-body { padding: 5px 0 32px; min-width: 0; }
+    .step-body h3 { font-size: 19px; }
+    .step-body > p { color: #34404B; margin-top: 6px; max-width: 80ch; }
+    .math {
+      margin-top: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+      padding: 10px 18px; overflow-x: auto;
+    }
+    .conclusion { margin-top: 12px; padding: 12px 16px; border-left: 3px solid var(--m-pared); background: #EDF5F2; border-radius: 0 6px 6px 0; }
+
+    .katex { font-size: 1.08em; color: var(--ink); }
+    .katex-display { margin: 0.6em 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .table-wrap { margin-top: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); overflow-x: auto; }
+    th, td { padding: 11px 16px; text-align: right; white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    thead th { font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--rule); font-size: 13px; }
+    tbody td { border-bottom: 1px solid var(--rule); }
+    td .comp { display: inline-flex; align-items: center; gap: 9px; }
+    .share { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
+    .bar { width: 60px; height: 6px; background: var(--rule); border-radius: 3px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--muted); }
+    tfoot td { font-weight: 700; font-size: 15px; }
+
+    footer { margin: 24px 0 40px; padding-top: 16px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 13px; }
+
+    /* ---------- Modal de código ---------- */
+    .modal { position: fixed; inset: 0; background: rgba(23, 32, 42, .55); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+    .modal.open { display: flex; }
+    .modal-card { background: var(--surface); border-radius: var(--radius); max-width: 880px; width: 100%; max-height: 86vh; display: flex; flex-direction: column; overflow: hidden; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--rule); }
+    .modal-head h2 { font-size: 17px; }
+    .modal-actions { display: flex; gap: 8px; }
+    .modal pre { margin: 0; padding: 18px 20px; overflow: auto; background: #F7F9FA; font-family: Consolas, 'Cascadia Mono', Menlo, monospace; font-size: 12.5px; line-height: 1.6; white-space: pre; }
+
+    /* ---------- Responsivo ---------- */
+    @media (max-width: 980px) {
+      .grid { grid-template-columns: 1fr; }
+      .inputs { position: static; }
+      .tabs { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 560px) {
+      .wrap { padding: 0 16px; }
+      .masthead-top { flex-direction: column; align-items: flex-start; }
+      .masthead h1 { font-size: 28px; }
+      .tab svg { display: none; }
+      .statement { flex-direction: column; gap: 8px; }
+      .result { grid-template-columns: 1fr; }
+      .cost { text-align: left; }
+      .cost-value { font-size: 42px; display: inline-block; }
+      #geometry-canvas { height: 260px; }
+      .step { grid-template-columns: 46px 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+
+  <header class="masthead">
+    <div class="wrap">
+      <div class="masthead-top">
+        <div>
+          <h1>Calculadora de materiales</h1>
+          <p class="lede">Elige qué construir, ajusta el volumen y los precios, y obtén las dimensiones de costo mínimo con todo el procedimiento de derivadas parciales.</p>
+        </div>
+        <button id="btn-show-code" type="button" class="btn-quiet">Ver código del caso</button>
+      </div>
+
+      <nav class="tabs" aria-label="Casos">
+        <button type="button" data-case="case1" class="tab active">
+          <svg viewBox="0 0 40 32"><path d="M6 12 L20 6 L34 12 L34 24 L20 30 L6 24 Z"/><path d="M6 12 L20 18 L34 12 M20 18 L20 30"/></svg>
+          <span><span class="t-name">Caja de base cuadrada</span><span class="t-hint">Con o sin tapa</span></span>
+        </button>
+        <button type="button" data-case="case2" class="tab">
+          <svg viewBox="0 0 40 32"><ellipse cx="20" cy="7" rx="11" ry="4"/><path d="M9 7 L9 25 A11 4 0 0 0 31 25 L31 7"/></svg>
+          <span><span class="t-name">Cilindro</span><span class="t-hint">Tanque de agua</span></span>
+        </button>
+        <button type="button" data-case="case3" class="tab">
+          <svg viewBox="0 0 40 32"><path d="M4 14 L14 8 L36 14 L36 22 L26 28 L4 22 Z"/><path d="M4 14 L26 20 L36 14 M26 20 L26 28"/></svg>
+          <span><span class="t-name">Caja con Lagrange</span><span class="t-hint">Tres dimensiones libres</span></span>
+        </button>
+        <button type="button" data-case="case4" class="tab">
+          <svg viewBox="0 0 40 32"><path d="M2 6 Q7 3 12 6 T22 6 T32 6 T42 6" /><path d="M8 9 L8 27 L32 27 L32 9"/></svg>
+          <span><span class="t-name">Cercado junto a un río</span><span class="t-hint">Área fija, tres lados</span></span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="statement">
+      <p id="problem-statement"></p>
+      <button id="btn-reset-default" type="button" class="link-btn">Restaurar valores</button>
+    </section>
+
+    <div class="grid">
+      <!-- Datos de entrada -->
+      <aside class="panel inputs">
+        <div class="panel-pad" style="padding-bottom:6px">
+          <h2>Datos</h2>
+          <p class="sub">Escribe un valor o arrastra la barra.</p>
+          <div id="controls-container"></div>
+        </div>
+        <div class="insight">
+          <h3>Qué significa</h3>
+          <p id="intuition-text"></p>
+        </div>
+      </aside>
+
+      <!-- Resultado, dibujo y curva -->
+      <section class="panel">
+        <div class="result">
+          <div>
+            <p class="label">Dimensiones óptimas</p>
+            <p id="optimal-dimensions-hero" class="dims"></p>
+            <p id="optimal-constraint-check" class="check"></p>
+          </div>
+          <div class="cost">
+            <p class="label">Costo mínimo</p>
+            <p id="optimal-cost-hero" class="cost-value">$0.00</p>
+          </div>
+        </div>
+
+        <div class="figure">
+          <div class="figure-head">
+            <h2>Forma óptima a escala</h2>
+            <span id="shape-badge"></span>
+          </div>
+          <canvas id="geometry-canvas" aria-label="Dibujo a escala de la forma óptima"></canvas>
+          <div id="canvas-legend" class="legend"></div>
+        </div>
+
+        <div class="chart-block">
+          <div class="figure-head">
+            <h2>Costo según la dimensión</h2>
+            <span id="chart-subtitle"></span>
+          </div>
+          <div class="chart-box"><canvas id="cost-chart"></canvas></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Procedimiento en seis pasos -->
+    <section class="procedure">
+      <h2>Procedimiento</h2>
+      <p>El mismo recorrido para los cuatro casos: costo, restricción, derivadas, punto crítico, verificación y materiales.</p>
+      <ol class="steps">
+        <li class="step">
+          <span class="step-n">1</span>
+          <div class="step-body">
+            <h3>Función de costo</h3>
+            <p id="step1-desc"></p>
+            <div id="step1-math" class="math"></div>
+          </div>
+        </li>
+        <li class="step">
+          <span class="step-n">2</span>
+          <div class="step-body">
+            <h3>Restricción y sustitución</h3>
+            <p id="step2-desc"></p>
+            <div id="step2-math" class="math"></div>
+          </div>
+        </li>
+        <li class="step">
+          <span class="step-n">3</span>
+          <div class="step-body">
+            <h3 id="step3-title"></h3>
+            <p id="step3-desc"></p>
+            <div id="step3-math" class="math"></div>
+          </div>
+        </li>
+        <li class="step">
+          <span class="step-n">4</span>
+          <div class="step-body">
+            <h3>Punto crítico</h3>
+            <p id="step4-desc"></p>
+            <div id="step4-math" class="math"></div>
+          </div>
+        </li>
+        <li class="step">
+          <span class="step-n">5</span>
+          <div class="step-body">
+            <h3 id="step5-title"></h3>
+            <p id="step5-desc"></p>
+            <div id="step5-math" class="math"></div>
+            <p id="step5-conclusion" class="conclusion"></p>
+          </div>
+        </li>
+        <li class="step">
+          <span class="step-n">6</span>
+          <div class="step-body">
+            <h3>Materiales y costo mínimo</h3>
+            <p>Cantidad de cada material en el óptimo y cuánto pesa en el costo total.</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Componente</th><th>Cantidad</th><th>Precio unitario</th><th>Subtotal</th><th>Parte del costo</th></tr>
+                </thead>
+                <tbody id="breakdown-tbody"></tbody>
+                <tfoot id="breakdown-tfoot"></tfoot>
+              </table>
+            </div>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <footer>Proyecto de Cálculo II. Optimización con restricciones: derivadas parciales, extremos condicionados y multiplicadores de Lagrange.</footer>
+  </main>
+
+  <!-- Modal con el código del caso activo -->
+  <div id="code-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-code-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-code-title">Código del caso</h2>
+        <div class="modal-actions">
+          <button id="btn-copy-code" type="button" class="btn-quiet">Copiar código</button>
+          <button id="btn-close-modal" type="button" class="btn-quiet">Cerrar</button>
+        </div>
+      </div>
+      <pre id="modal-code-content"></pre>
+    </div>
+  </div>
+
+  <script>
+
+    /**
+     * =========================================================================
+     * 1. ESTADO GLOBAL DE LA APLICACIÓN Y VALORES POR DEFECTO
+     * =========================================================================
+     * Al iniciar, el Caso 1 carga el problema clásico del tanque sin tapa de
+     * V = 256 pies³ con precios unitarios iguales a $1, produciendo 8 x 8 x 4
+     * y un costo mínimo de $192.00.
+     */
+    const DEFAULT_STATE = {
+      case1: {
+        V: 256,        // Volumen requerido (u³)
+        hasLid: false, // Sin tapa por defecto (ejercicio base de 256 pies³)
+        pBase: 1.0,    // Precio por u² de la base ($/u²)
+        pLid: 1.0,     // Precio por u² de la tapa ($/u²)
+        pWall: 1.0     // Precio por u² de las paredes laterales ($/u²)
+      },
+      case2: {
+        V: 500,        // Volumen del cilindro (u³)
+        hasLid: true,  // Cilindro cerrado por defecto
+        pBase: 2.5,    // Precio por u² de las tapas circulares ($/u²)
+        pWall: 1.5     // Precio por u² del manto cilíndrico ($/u²)
+      },
+      case3: {
+        V: 256,        // Volumen de la caja tridimensional x * y * z (u³)
+        hasLid: false, // Sin tapa por defecto
+        pBase: 2.0,    // Precio por u² de la base ($/u²)
+        pLid: 2.0,     // Precio por u² de la tapa ($/u²)
+        pFront: 1.0,   // Precio por u² de caras frontal y trasera (x * z) ($/u²)
+        pSide: 1.5     // Precio por u² de caras laterales izquierda y derecha (y * z) ($/u²)
+      },
+      case4: {
+        A: 800,        // Área rectangular fija del terreno junto al río (m²)
+        pPerp: 15.0,   // Precio por metro lineal de los 2 lados perpendiculares al río ($/m)
+        pPar: 25.0     // Precio por metro lineal del lado paralelo al río ($/m)
+      }
+    };
+
+    // Clon profundo del estado editable por el usuario
+    let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    let currentCase = 'case1';
+    let costChartInstance = null;
+
+    /**
+     * Formatea números de forma limpia con separadores y decimales fijos.
+     */
+    function fmt(num, decimals = 2) {
+      if (typeof num !== 'number' || Number.isNaN(num)) return '0.00';
+      return num.toLocaleString('en-US', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+    }
+
+    /**
+     * Renderiza expresiones LaTeX ($...$ y $$...$$) de manera segura con KaTeX.
+     */
+    function renderMathInElementSafe(el) {
+      if (!el || typeof renderMathInElement !== 'function') return;
+      try {
+        renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false }
+          ],
+          throwOnError: false
+        });
+      } catch (err) {
+        console.warn('Error al renderizar KaTeX:', err);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 2. RESOLUCIÓN ANALÍTICA DEL CASO 1: CAJA RECTANGULAR DE BASE CUADRADA
+     * =========================================================================
+     * Variables:
+     *   x = lado de la base cuadrada (u)
+     *   h = altura de la caja (u)
+     * Restricción de volumen:
+     *   V = x² · h  =>  h(x) = V / x²
+     * Función de costo total:
+     *   C(x, h) = P_base_ef · x² + 4 · P_pared · x · h
+     *   donde P_base_ef = P_base + (conTapa ? P_tapa : 0)
+     */
+    function solveCase1(params) {
+      const { V, hasLid, pBase, pLid, pWall } = params;
+
+      // 1. Precio efectivo horizontal (base + tapa si está activada)
+      const pBaseEff = hasLid ? (pBase + pLid) : pBase;
+
+      // 2. Derivada de C(x) = pBaseEff * x² + (4 * V * pWall) / x igualada a 0:
+      //    dC/dx = 2 * pBaseEff * x - (4 * V * pWall) / x² = 0
+      //    => 2 * pBaseEff * x³ = 4 * V * pWall
+      //    => x* = cbrt( (2 * V * pWall) / pBaseEff )
+      const xOpt = Math.cbrt((2 * V * pWall) / pBaseEff);
+
+      // 3. Altura óptima obtenida de la restricción h* = V / (x*)²
+      const hOpt = V / (xOpt * xOpt);
+
+      // 4. Áreas y costos individuales por material
+      const areaBase = xOpt * xOpt;
+      const areaLid = hasLid ? (xOpt * xOpt) : 0;
+      const areaWalls = 4 * xOpt * hOpt;
+
+      const costBase = areaBase * pBase;
+      const costLid = areaLid * pLid;
+      const costWalls = areaWalls * pWall;
+      const totalCost = costBase + costLid + costWalls;
+
+      // 5. Criterio de la Segunda Derivada:
+      //    d²C/dx² = 2 * pBaseEff + (8 * V * pWall) / x³
+      //    Evaluamos en x* > 0: al ser suma de términos positivos, C''(x*) > 0.
+      const d2C = 2 * pBaseEff + (8 * V * pWall) / Math.pow(xOpt, 3);
+
+      const lidLabel = hasLid ? 'con tapa' : 'sin tapa';
+      const pEffLatex = hasLid
+        ? `(P_{\\text{base}} + P_{\\text{tapa}}) = (${fmt(pBase)} + ${fmt(pLid)}) = ${fmt(pBaseEff)}`
+        : `P_{\\text{base}} = ${fmt(pBase)}`;
+
+      // Curva de sensibilidad de C(x) alrededor de x*
+      const curvePoints = [];
+      const minX = Math.max(0.4, xOpt * 0.45);
+      const maxX = xOpt * 1.85;
+      const steps = 40;
+      for (let i = 0; i <= steps; i++) {
+        const xVal = minX + ((maxX - minX) * i) / steps;
+        const cVal = pBaseEff * xVal * xVal + (4 * V * pWall) / xVal;
+        curvePoints.push({ x: xVal, y: cVal });
+      }
+
+      // Tabla de desglose
+      const breakdown = [
+        { name: 'Base cuadrada ($x^2$)', qty: `${fmt(areaBase)} u²`, unit: `$${fmt(pBase)}/u²`, sub: costBase },
+        ...(hasLid ? [{ name: 'Tapa superior ($x^2$)', qty: `${fmt(areaLid)} u²`, unit: `$${fmt(pLid)}/u²`, sub: costLid }] : []),
+        { name: 'Cuatro paredes laterales ($4xh$)', qty: `${fmt(areaWalls)} u²`, unit: `$${fmt(pWall)}/u²`, sub: costWalls }
+      ];
+
+      // Intuición: de C'(x)=0 sale h*/x* = P_ef / (2·P_pared), válido para cualquier precio
+      const ratioHX = hOpt / xOpt;
+      const shape = ratioHX > 1.05 ? 'una caja alta y angosta'
+                  : ratioHX < 0.95 ? 'una caja baja y ancha'
+                  : 'una caja casi cúbica';
+      const intuition = `De $C'(x)=0$ resulta $h^*/x^* = P_{\\text{ef}}/(2P_{\\text{pared}}) = ${fmt(ratioHX, 2)}$: ${shape}. Si sube el precio de la base o la tapa, la caja óptima se vuelve más alta y angosta; si suben las paredes, más baja y ancha. Referencias: sin tapa y precios iguales, $h^* = x^*/2$ (el tanque 8 × 8 × 4); con tapa y precios iguales, un cubo.`;
+
+      return {
+        statement: `Diseñar un tanque rectangular de base cuadrada (${lidLabel}) que contenga un volumen fijo de <strong>V = ${fmt(V)} u³</strong>, minimizando el costo total de construcción.`,
+        heroDimensions: `x* = ${fmt(xOpt)} u  ×  x* = ${fmt(xOpt)} u  ×  h* = ${fmt(hOpt)} u`,
+        constraintCheck: `Verificación de volumen: x*² · h* = (${fmt(xOpt)})² · (${fmt(hOpt)}) = ${fmt(xOpt * xOpt * hOpt)} u³`,
+        totalCost,
+        intuition,
+        step1Desc: `Sumamos el costo de la base${hasLid ? ', la tapa' : ''} y las cuatro paredes laterales de área $x \\cdot h$. Llamamos $P_{\\text{base,ef}}$ al precio efectivo de las caras horizontales:`,
+        step1Math: `$$P_{\\text{base,ef}} = ${pEffLatex}$$ $$C(x, h) = P_{\\text{base,ef}}\\, x^2 + 4 P_{\\text{pared}} x h = ${fmt(pBaseEff)} x^2 + ${fmt(4 * pWall)} x h$$`,
+        step2Desc: `El volumen fijo $V = x^2 h = ${fmt(V)}$ permite despejar $h$ en función de $x$ para reducir el problema a una sola variable:`,
+        step2Math: `$$h(x) = \\frac{V}{x^2} = \\frac{${fmt(V)}}{x^2} \\implies C(x) = ${fmt(pBaseEff)} x^2 + \\frac{4(${fmt(V)})(${fmt(pWall)})}{x} = ${fmt(pBaseEff)} x^2 + \\frac{${fmt(4 * V * pWall)}}{x}$$`,
+        step3Title: 'Derivada e igualación a cero',
+        step3Desc: `Calculamos las derivadas parciales de $C(x, h)$ y, con $h = h(x)$ dada por la restricción, la derivada total por regla de la cadena; la igualamos a cero:`,
+        step3Math: `$$\\frac{\\partial C}{\\partial x} = 2 P_{\\text{base,ef}} x + 4 P_{\\text{pared}} h, \\quad \\frac{\\partial C}{\\partial h} = 4 P_{\\text{pared}} x, \\quad \\frac{dh}{dx} = -\\frac{2V}{x^3}$$ $$\\frac{dC}{dx} = \\frac{\\partial C}{\\partial x} + \\frac{\\partial C}{\\partial h}\\frac{dh}{dx} = 2 P_{\\text{base,ef}} x - \\frac{4 V P_{\\text{pared}}}{x^2} = 0 \\implies 2(${fmt(pBaseEff)}) x - \\frac{${fmt(4 * V * pWall)}}{x^2} = 0$$`,
+        step4Desc: `Despejamos $x^*$ y sustituimos en la restricción $h^* = V / (x^*)^2$:`,
+        step4Math: `$$x^* = \\sqrt[3]{\\frac{2 V P_{\\text{pared}}}{P_{\\text{base,ef}}}} =\\sqrt[3]{\\frac{2(${fmt(V)})(${fmt(pWall)})}{${fmt(pBaseEff)}}} = \\mathbf{${fmt(xOpt, 4)}\\text{ u}}$$ $$h^* = \\frac{${fmt(V)}}{(${fmt(xOpt, 4)})^2} = \\mathbf{${fmt(hOpt, 4)}\\text{ u}}$$`,
+        step5Title: 'Criterio de la segunda derivada',
+        step5Desc: `Evaluamos la segunda derivada $C''(x)$ en el punto crítico $x^* = ${fmt(xOpt, 3)}$ para confirmar concavidad hacia arriba:`,
+        step5Math: `$$C''(x) = \\frac{d^2C}{dx^2} = 2 P_{\\text{base,ef}} + \\frac{8 V P_{\\text{pared}}}{x^3}$$ $$C''(${fmt(xOpt, 3)}) = 2(${fmt(pBaseEff)}) + \\frac{8(${fmt(V)})(${fmt(pWall)})}{(${fmt(xOpt, 3)})^3} = \\mathbf{${fmt(d2C, 4)}} > 0$$`,
+        step5Conclusion: `Como $C''(x^*) = ${fmt(d2C, 4)} > 0$, la función de costo es estrictamente cóncava hacia arriba en $x^* = ${fmt(xOpt, 3)}\\text{ u}$, garantizando un <strong>mínimo global único</strong>.`,
+        breakdown,
+        chart: {
+          xLabel: 'Lado de la base x (u)',
+          subtitle: `Mínimo exacto en x* = ${fmt(xOpt)} u con costo $${fmt(totalCost)}`,
+          points: curvePoints,
+          optX: xOpt,
+          optY: totalCost
+        },
+        geometry: {
+          type: 'box',
+          x: xOpt,
+          y: xOpt,
+          z: hOpt,
+          hasLid,
+          legend: [
+            { color: '#38bdf8', label: `Base ($${fmt(pBase)}/u²)` },
+            ...(hasLid ? [{ color: '#818cf8', label: `Tapa ($${fmt(pLid)}/u²)` }] : []),
+            { color: '#34d399', label: `Paredes ($${fmt(pWall)}/u²)` }
+          ]
+        }
+      };
+    }
+
+    /**
+     * =========================================================================
+     * 3. RESOLUCIÓN ANALÍTICA DEL CASO 2: CILINDRO CONTENEDOR
+     * =========================================================================
+     * Variables:
+     *   r = radio de la base circular (u)
+     *   h = altura del cilindro (u)
+     * Restricción de volumen:
+     *   V = π · r² · h  =>  h(r) = V / (π · r²)
+     * Función de costo total:
+     *   C(r, h) = k · π · r² · P_base + 2 · π · r · h · P_manto
+     *   donde k = 2 si tiene tapa, o k = 1 si es abierto.
+     */
+    function solveCase2(params) {
+      const { V, hasLid, pBase, pWall } = params;
+      const k = hasLid ? 2 : 1; // Número de tapas circulares (1 o 2)
+      const pBaseEff = k * pBase;
+
+      // 1. Derivada de C(r) = k * π * pBase * r² + (2 * V * pWall) / r igualada a 0:
+      //    dC/dr = 2 * k * π * pBase * r - (2 * V * pWall) / r² = 0
+      //    => r* = cbrt( (V * pWall) / (k * π * pBase) )
+      const rOpt = Math.cbrt((V * pWall) / (k * Math.PI * pBase));
+
+      // 2. Altura óptima h* = V / (π * (r*)²)
+      const hOpt = V / (Math.PI * rOpt * rOpt);
+
+      // 3. Áreas y costos individuales
+      const areaSingleDisk = Math.PI * rOpt * rOpt;
+      const areaDisksTotal = k * areaSingleDisk;
+      const areaLateral = 2 * Math.PI * rOpt * hOpt;
+
+      const costDisks = areaDisksTotal * pBase;
+      const costLateral = areaLateral * pWall;
+      const totalCost = costDisks + costLateral;
+
+      // 4. Criterio de la Segunda Derivada:
+      //    d²C/dr² = 2 * k * π * pBase + (4 * V * pWall) / r³ > 0
+      const d2C = 2 * k * Math.PI * pBase + (4 * V * pWall) / Math.pow(rOpt, 3);
+
+      // Curva de sensibilidad C(r)
+      const curvePoints = [];
+      const minR = Math.max(0.3, rOpt * 0.45);
+      const maxR = rOpt * 1.85;
+      for (let i = 0; i <= 40; i++) {
+        const rVal = minR + ((maxR - minR) * i) / 40;
+        const cVal = k * Math.PI * pBase * rVal * rVal + (2 * V * pWall) / rVal;
+        curvePoints.push({ x: rVal, y: cVal });
+      }
+
+      const breakdown = [
+        { name: hasLid ? 'Base y tapa circulares ($2\\pi r^2$)' : 'Base circular ($\\pi r^2$)', qty: `${fmt(areaDisksTotal)} u²`, unit: `$${fmt(pBase)}/u²`, sub: costDisks },
+        { name: 'Manto lateral ($2\\pi r h$)', qty: `${fmt(areaLateral)} u²`, unit: `$${fmt(pWall)}/u²`, sub: costLateral }
+      ];
+
+      const ratioHD = hOpt / (2 * rOpt);
+      const intuition = hasLid
+        ? `Con tapa superior e inferior, cuando $P_{\\text{base}} = P_{\\text{manto}}$, la altura óptima es igual al diámetro ($h^* = 2r^*$). Actualmente la relación altura/diámetro es $h^*/(2r^*) = ${fmt(ratioHD, 2)}$.`
+        : `Al no tener tapa superior, se ahorra el costo de un disco circular; con precios iguales, la altura óptima coincide exactamente con el radio ($h^* = r^*$). Actualmente la relación altura/radio es $h^*/r^* = ${fmt(hOpt / rOpt, 2)}$.`;
+
+      return {
+        statement: `Construir un tanque cilíndrico ${hasLid ? 'cerrado (con tapa)' : 'abierto (sin tapa)'} de capacidad <strong>V = ${fmt(V)} u³</strong>, optimizando el radio $r$ y la altura $h$ para minimizar el costo.`,
+        heroDimensions: `r* = ${fmt(rOpt)} u  (Ø = ${fmt(2 * rOpt)} u)  ×  h* = ${fmt(hOpt)} u`,
+        constraintCheck: `Verificación de volumen: π · (r*)² · h* = π · (${fmt(rOpt)})² · (${fmt(hOpt)}) = ${fmt(Math.PI * rOpt * rOpt * hOpt)} u³`,
+        totalCost,
+        intuition,
+        step1Desc: `Expresamos el costo sumando ${hasLid ? 'las dos tapas circulares ($2\\pi r^2$)' : 'la base circular ($\\pi r^2$)'} y el manto lateral ($2\\pi r h$):`,
+        step1Math: `$$C(r, h) = ${k}\\pi r^2 P_{\\text{base}} + 2\\pi r h P_{\\text{manto}} = ${fmt(k * Math.PI * pBase)} r^2 + ${fmt(2 * Math.PI * pWall)} r h$$`,
+        step2Desc: `De la restricción cilíndrica $V = \\pi r^2 h = ${fmt(V)}$, despejamos $h = \\frac{V}{\\pi r^2}$ y sustituimos en $C(r, h)$:`,
+        step2Math: `$$C(r) = ${k}\\pi P_{\\text{base}} r^2 + \\frac{2 V P_{\\text{manto}}}{r} = ${fmt(k * Math.PI * pBase)} r^2 + \\frac{${fmt(2 * V * pWall)}}{r}$$`,
+        step3Title: 'Derivada respecto al radio e igualación a cero',
+        step3Desc: `Calculamos las derivadas parciales de $C(r, h)$ y, con $h = h(r)$ dada por la restricción, la derivada total por regla de la cadena; la igualamos a cero:`,
+        step3Math: `$$\\frac{\\partial C}{\\partial r} = ${2 * k}\\pi P_{\\text{base}} r + 2\\pi P_{\\text{manto}} h, \\quad \\frac{\\partial C}{\\partial h} = 2\\pi P_{\\text{manto}} r, \\quad \\frac{dh}{dr} = -\\frac{2V}{\\pi r^3}$$ $$\\frac{dC}{dr} = \\frac{\\partial C}{\\partial r} + \\frac{\\partial C}{\\partial h}\\frac{dh}{dr} = ${2 * k}\\pi P_{\\text{base}} r - \\frac{2 V P_{\\text{manto}}}{r^2} = 0 \\implies ${fmt(2 * k * Math.PI * pBase)} r - \\frac{${fmt(2 * V * pWall)}}{r^2} = 0$$`,
+        step4Desc: `Despejamos el radio óptimo $r^*$ y calculamos la altura correspondiente $h^*$:`,
+        step4Math: `$$r^* = \\sqrt[3]{\\frac{V P_{\\text{manto}}}{${k}\\pi P_{\\text{base}}}} = \\sqrt[3]{\\frac{(${fmt(V)})(${fmt(pWall)})}{${k}\\pi(${fmt(pBase)})}} = \\mathbf{${fmt(rOpt, 4)}\\text{ u}}$$ $$h^* = \\frac{${fmt(V)}}{\\pi (${fmt(rOpt, 4)})^2} = \\mathbf{${fmt(hOpt, 4)}\\text{ u}}$$`,
+        step5Title: 'Criterio de la segunda derivada',
+        step5Desc: `Calculamos $C''(r)$ en $r^* = ${fmt(rOpt, 3)}$ para comprobar que la curvatura es positiva:`,
+        step5Math: `$$C''(r) = \\frac{d^2C}{dr^2} = ${2 * k}\\pi P_{\\text{base}} + \\frac{4 V P_{\\text{manto}}}{r^3}$$ $$C''(${fmt(rOpt, 3)}) = ${2 * k}\\pi(${fmt(pBase)}) + \\frac{4(${fmt(V)})(${fmt(pWall)})}{(${fmt(rOpt, 3)})^3} = \\mathbf{${fmt(d2C, 4)}} > 0$$`,
+        step5Conclusion: `Dado que $C''(r^*) = ${fmt(d2C, 4)} > 0$, el punto crítico corresponde a un <strong>mínimo local y global estricto</strong>.`,
+        breakdown,
+        chart: {
+          xLabel: 'Radio del cilindro r (u)',
+          subtitle: `Mínimo exacto en r* = ${fmt(rOpt)} u con costo $${fmt(totalCost)}`,
+          points: curvePoints,
+          optX: rOpt,
+          optY: totalCost
+        },
+        geometry: {
+          type: 'cylinder',
+          r: rOpt,
+          h: hOpt,
+          hasLid,
+          legend: [
+            { color: '#38bdf8', label: `${hasLid ? 'Bases circulares' : 'Base circular'} ($${fmt(pBase)}/u²)` },
+            { color: '#818cf8', label: `Manto lateral ($${fmt(pWall)}/u²)` }
+          ]
+        }
+      };
+    }
+
+    /**
+     * =========================================================================
+     * 4. RESOLUCIÓN ANALÍTICA DEL CASO 3: CAJA DE 3 VARIABLES CON LAGRANGE
+     * =========================================================================
+     * Variables:
+     *   x = ancho (frente/fondo), y = profundidad (laterales), z = altura
+     * Restricción de volumen:
+     *   g(x, y, z) = x · y · z - V = 0
+     * Función de costo total:
+     *   C(x, y, z) = A · x·y + B · x·z + D · y·z
+     *   donde:
+     *     A = P_base + (conTapa ? P_base : 0)   (coeficiente de caras horizontales x·y)
+     *     B = 2 · P_frontal                     (coeficiente de caras frontal/trasera x·z)
+     *     D = 2 · P_lateral                     (coeficiente de caras izquierda/derecha y·z)
+     * Lagrangiano:
+     *   L(x, y, z, λ) = A·xy + B·xz + D·yz - λ·(xyz - V)
+     */
+    function solveCase3(params) {
+      const { V, hasLid, pBase, pLid, pFront, pSide } = params;
+
+      // Coeficientes de costo por par de caras opuestas
+      const A = hasLid ? (pBase + pLid) : pBase; // Coef. caras horizontales x*y (base + tapa)
+      const B = 2 * pFront;                 // Área frontal + trasera x*z
+      const D = 2 * pSide;                  // Área lateral izq + der y*z
+
+      // Sistema de Lagrange ∇C = λ ∇g:
+      //   (1) A·y + B·z = λ·y·z  => multiplicando por x: A·xy + B·xz = λ·V
+      //   (2) A·x + D·z = λ·x·z  => multiplicando por y: A·xy + D·yz = λ·V
+      //   (3) B·x + D·y = λ·x·y  => multiplicando por z: B·xz + D·yz = λ·V
+      // De (1)=(2)=(3) se deduce igualdad de costos por par de caras:
+      //   A·xy = B·xz = D·yz
+      //   => y = (B / D) · x
+      //   => z = (A / D) · x
+      // Sustituyendo en x · y · z = V:
+      //   x · ((B/D)x) · ((A/D)x) = V  =>  x³ = (V · D²) / (A · B)
+      const xOpt = Math.cbrt((V * D * D) / (A * B));
+      const yOpt = (B / D) * xOpt;
+      const zOpt = (A / D) * xOpt;
+
+      // Multiplicador de Lagrange óptimo λ* (interpretación: costo marginal ∂C*/∂V):
+      // λ* = (A·y* + B·z*) / (y*·z*) = (2 · A · x* · y*) / V
+      const lambdaOpt = (2 * A * xOpt * yOpt) / V;
+
+      // Áreas y costos individuales
+      const areaXY = xOpt * yOpt;
+      const areaXZ = 2 * xOpt * zOpt;
+      const areaYZ = 2 * yOpt * zOpt;
+
+      const costXY = areaXY * A;
+      const costXZ = areaXZ * pFront;
+      const costYZ = areaYZ * pSide;
+      const totalCost = costXY + costXZ + costYZ;
+
+      // =========================================================================
+      // VERIFICACIÓN MEDIANTE EL HESSIANO ORLADO 4x4 (m = 1 restricción, n = 3 vars)
+      // =========================================================================
+      // Matriz Hessiana Orlada:
+      //   H_bar = [  0      g_x     g_y     g_z  ]
+      //           [ g_x    L_xx    L_xy    L_xz  ]
+      //           [ g_y    L_yx    L_yy    L_yz  ]
+      //           [ g_z    L_zx    L_zy    L_zz  ]
+      // Donde:
+      //   g_x = y*·z*,   g_y = x*·z*,   g_z = x*·y*
+      //   L_xx = 0,      L_yy = 0,      L_zz = 0
+      //   L_xy = A - λ*·z*,   L_xz = B - λ*·y*,   L_yz = D - λ*·x*
+      const gx = yOpt * zOpt;
+      const gy = xOpt * zOpt;
+      const gz = xOpt * yOpt;
+
+      const Lxy = A - lambdaOpt * zOpt;
+      const Lxz = B - lambdaOpt * yOpt;
+      const Lyz = D - lambdaOpt * xOpt;
+
+      // Menor principal líder de orden 3 (|H_bar_3|):
+      // Det( [0, gx, gy; gx, 0, Lxy; gy, Lxy, 0] ) = 2 * gx * gy * Lxy
+      const minorH3 = 2 * gx * gy * Lxy;
+
+      // Determinante completo de la matriz Hessiana Orlada 4x4 (|H_bar_4|):
+      // Con diagonal espacial nula (L_xx = L_yy = L_zz = 0), la expansión exacta es:
+      const detHBar4 =
+        -2 * gx * gy * Lxz * Lyz -
+        2 * gx * gz * Lxy * Lyz -
+        2 * gy * gz * Lxy * Lxz +
+        gx * gx * Lyz * Lyz +
+        gy * gy * Lxz * Lxz +
+        gz * gz * Lxy * Lxy;
+
+      // Curva de sensibilidad proyectada variando x (manteniendo proporción óptima y/z)
+      const curvePoints = [];
+      const minX = Math.max(0.4, xOpt * 0.45);
+      const maxX = xOpt * 1.85;
+      const ratioYZ = yOpt / zOpt;
+      for (let i = 0; i <= 40; i++) {
+        const xVal = minX + ((maxX - minX) * i) / 40;
+        // Para x fijo y relación y/z = ratioYZ: y*z = V/x => z = sqrt(V/(x*ratioYZ)), y = ratioYZ*z
+        const zVal = Math.sqrt(V / (xVal * ratioYZ));
+        const yVal = ratioYZ * zVal;
+        const cVal = A * xVal * yVal + B * xVal * zVal + D * yVal * zVal;
+        curvePoints.push({ x: xVal, y: cVal });
+      }
+
+      const breakdown = [
+        { name: 'Base inferior ($xy$)', qty: `${fmt(areaXY)} u²`, unit: `$${fmt(pBase)}/u²`, sub: areaXY * pBase },
+        ...(hasLid ? [{ name: 'Tapa superior ($xy$)', qty: `${fmt(areaXY)} u²`, unit: `$${fmt(pLid)}/u²`, sub: areaXY * pLid }] : []),
+        {
+          name: 'Caras frontal y trasera ($2xz$)',
+          qty: `${fmt(areaXZ)} u²`,
+          unit: `$${fmt(pFront)}/u²`,
+          sub: costXZ
+        },
+        {
+          name: 'Caras laterales ($2yz$)',
+          qty: `${fmt(areaYZ)} u²`,
+          unit: `$${fmt(pSide)}/u²`,
+          sub: costYZ
+        }
+      ];
+
+      const intuition = `En el óptimo de Lagrange, el gasto se reparte en tres tercios idénticos: $A x^* y^* = B x^* z^* = D y^* z^*$ = <span>$</span>${fmt(totalCost / 3)} por cada grupo de caras. Además, $\\lambda^* = ${fmt(lambdaOpt, 4)}$ indica cuánto aumentaría el costo mínimo por cada unidad cúbica adicional de volumen ($\\partial C^*/\\partial V$).`;
+
+      return {
+        statement: `Determinar las tres dimensiones $(x, y, z)$ de una caja rectangular ${hasLid ? 'con tapa' : 'sin tapa'} de volumen fijo <strong>V = ${fmt(V)} u³</strong> mediante <strong>Multiplicadores de Lagrange</strong>, con precios distintos por orientación de cara.`,
+        heroDimensions: `x* = ${fmt(xOpt)} u  ×  y* = ${fmt(yOpt)} u  ×  z* = ${fmt(zOpt)} u`,
+        constraintCheck: `Verificación de volumen: x* · y* · z* = ${fmt(xOpt * yOpt * zOpt)} u³  |  Multiplicador λ* = ${fmt(lambdaOpt, 4)} $/u³`,
+        totalCost,
+        intuition,
+        step1Desc: `Definimos la función objetivo de costo $C(x,y,z)$ con $A = ${fmt(A)}$ (horizontal), $B = 2P_{\\text{front}} = ${fmt(B)}$ y $D = 2P_{\\text{lat}} = ${fmt(D)}$:`,
+        step1Math: `$$C(x, y, z) = A x y + B x z + D y z = ${fmt(A)} x y + ${fmt(B)} x z + ${fmt(D)} y z$$`,
+        step2Desc: `Planteamos la restricción $g(x, y, z) = x y z - ${fmt(V)} = 0$ y construimos la función Lagrangiana $\\mathcal{L}(x, y, z, \\lambda)$:`,
+        step2Math: `$$\\mathcal{L}(x, y, z, \\lambda) = ${fmt(A)} x y + ${fmt(B)} x z + ${fmt(D)} y z - \\lambda (x y z - ${fmt(V)})$$`,
+        step3Title: 'Sistema de Lagrange',
+        step3Desc: `Igualamos a cero las cuatro derivadas parciales del Lagrangiano:`,
+        step3Math: `$$\\begin{cases} \\mathcal{L}_x = A y + B z - \\lambda y z = 0 \\\\ \\mathcal{L}_y = A x + D z - \\lambda x z = 0 \\\\ \\mathcal{L}_z = B x + D y - \\lambda x y = 0 \\\\ \\mathcal{L}_\\lambda = -(x y z - V) = 0 \\end{cases} \\implies A x y = B x z = D y z = \\frac{\\lambda V}{2}$$`,
+        step4Desc: `Expresamos $y = \\frac{B}{D}x$ y $z = \\frac{A}{D}x$, sustituimos en $xyz = V$ y obtenemos el punto crítico y $\\lambda^*$:`,
+        step4Math: `$$x^* = \\sqrt[3]{\\frac{V D^2}{A B}} = \\mathbf{${fmt(xOpt, 4)}\\text{ u}}, \\quad y^* = \\frac{B}{D}x^* = \\mathbf{${fmt(yOpt, 4)}\\text{ u}}, \\quad z^* = \\frac{A}{D}x^* = \\mathbf{${fmt(zOpt, 4)}\\text{ u}}$$ $$\\lambda^* = \\frac{2 A x^* y^*}{V} = \\mathbf{${fmt(lambdaOpt, 4)}\\text{ \\$/u}^3}$$`,
+        step5Title: 'Hessiano orlado 4 × 4',
+        step5Desc: `Construimos la matriz Hessiana Orlada $\\bar{H}$ en $(x^*, y^*, z^*, \\lambda^*)$ y verificamos el signo de los últimos $n - m = 3 - 1 = 2$ menores principales líderes:`,
+        step5Math: `$$\\bar{H} = \\begin{pmatrix} 0 & g_x & g_y & g_z \\\\ g_x & 0 & \\mathcal{L}_{xy} & \\mathcal{L}_{xz} \\\\ g_y & \\mathcal{L}_{yx} & 0 & \\mathcal{L}_{yz} \\\\ g_z & \\mathcal{L}_{zx} & \\mathcal{L}_{zy} & 0 \\end{pmatrix} = \\begin{pmatrix} 0 & ${fmt(gx, 2)} & ${fmt(gy, 2)} & ${fmt(gz, 2)} \\\\ ${fmt(gx, 2)} & 0 & ${fmt(Lxy, 3)} & ${fmt(Lxz, 3)} \\\\ ${fmt(gy, 2)} & ${fmt(Lxy, 3)} & 0 & ${fmt(Lyz, 3)} \\\\ ${fmt(gz, 2)} & ${fmt(Lxz, 3)} & ${fmt(Lyz, 3)} & 0 \\end{pmatrix}$$ $$|\\bar{H}_3| = \\mathbf{${fmt(minorH3, 2)}} < 0, \\qquad |\\bar{H}_4| = |\\bar{H}| = \\mathbf{${fmt(detHBar4, 2)}} < 0$$`,
+        step5Conclusion: `Con $m = 1$ restricción y $n = 3$ variables, los últimos $n - m = 2$ menores principales líderes tienen signo $(-1)^1 = -1$ ($|\\bar{H}_3| < 0$ y $|\\bar{H}_4| < 0$), lo que demuestra un <strong>mínimo restringido estricto</strong>. Como el costo crece sin límite cuando una dimensión tiende a 0 o a $\\infty$ y el punto crítico es único, es además el <strong>mínimo global</strong>.`,
+        breakdown,
+        chart: {
+          xLabel: 'Dimensión frontal x (u)',
+          subtitle: `Mínimo restringido de Lagrange en x* = ${fmt(xOpt)} u con costo $${fmt(totalCost)}`,
+          points: curvePoints,
+          optX: xOpt,
+          optY: totalCost
+        },
+        geometry: {
+          type: 'box',
+          x: xOpt,
+          y: yOpt,
+          z: zOpt,
+          hasLid,
+          legend: [
+            { color: '#38bdf8', label: `Base ($${fmt(pBase)}/u²)` },
+            ...(hasLid ? [{ color: '#c4b5fd', label: `Tapa ($${fmt(pLid)}/u²)` }] : []),
+            { color: '#818cf8', label: `Frontal/Trasera ($${fmt(pFront)}/u²)` },
+            { color: '#34d399', label: `Laterales ($${fmt(pSide)}/u²)` }
+          ]
+        }
+      };
+    }
+
+    /**
+     * =========================================================================
+     * 5. RESOLUCIÓN ANALÍTICA DEL CASO 4: CERCADO CON UN LADO LIBRE (JUNTO AL RÍO)
+     * =========================================================================
+     * Variables:
+     *   x = longitud de cada uno de los 2 tramos perpendiculares al río (m)
+     *   y = longitud del tramo paralelo al río (m) (el lado opuesto es el río, sin cerca)
+     * Restricción de área:
+     *   A = x · y  =>  y(x) = A / x
+     * Función de costo total:
+     *   C(x, y) = 2 · P_perp · x + P_par · y
+     */
+    function solveCase4(params) {
+      const { A, pPerp, pPar } = params;
+
+      // 1. Derivada de C(x) = 2 * pPerp * x + (pPar * A) / x igualada a 0:
+      //    dC/dx = 2 * pPerp - (pPar * A) / x² = 0
+      //    => x* = sqrt( (A * pPar) / (2 * pPerp) )
+      const xOpt = Math.sqrt((A * pPar) / (2 * pPerp));
+
+      // 2. Longitud paralela al río y* = A / x*
+      const yOpt = A / xOpt;
+
+      // 3. Longitudes y costos por tramo
+      const lenPerpTotal = 2 * xOpt;
+      const lenParTotal = yOpt;
+
+      const costPerp = lenPerpTotal * pPerp;
+      const costPar = lenParTotal * pPar;
+      const totalCost = costPerp + costPar;
+
+      // 4. Criterio de la Segunda Derivada:
+      //    d²C/dx² = (2 * A * pPar) / x³ > 0
+      const d2C = (2 * A * pPar) / Math.pow(xOpt, 3);
+
+      // Curva de sensibilidad C(x)
+      const curvePoints = [];
+      const minX = Math.max(1, xOpt * 0.4);
+      const maxX = xOpt * 1.9;
+      for (let i = 0; i <= 40; i++) {
+        const xVal = minX + ((maxX - minX) * i) / 40;
+        const cVal = 2 * pPerp * xVal + (pPar * A) / xVal;
+        curvePoints.push({ x: xVal, y: cVal });
+      }
+
+      const breakdown = [
+        { name: 'Dos lados perpendiculares al río ($2x$)', qty: `${fmt(lenPerpTotal)} m`, unit: `$${fmt(pPerp)}/m`, sub: costPerp },
+        { name: 'Lado paralelo al río ($y$)', qty: `${fmt(lenParTotal)} m`, unit: `$${fmt(pPar)}/m`, sub: costPar }
+      ];
+
+      const intuition = `En el óptimo, el gasto de los dos tramos perpendiculares ($2 P_{\\perp} x^* =$ <span>$</span>${fmt(costPerp)}) iguala exactamente al del tramo paralelo al río ($P_{\\parallel} y^* =$ <span>$</span>${fmt(costPar)}). Si los precios son iguales, $y^* = 2x^*$.`;
+
+      return {
+        statement: `Cercar un terreno rectangular de área fija <strong>A = ${fmt(A)} m²</strong> junto a un río rectilíneo (donde el borde del río no requiere cerca), minimizando el costo total del cercado.`,
+        heroDimensions: `x* = ${fmt(xOpt)} m (perp.)  ×  y* = ${fmt(yOpt)} m (paralelo)`,
+        constraintCheck: `Verificación de área: x* · y* = (${fmt(xOpt)}) · (${fmt(yOpt)}) = ${fmt(xOpt * yOpt)} m²`,
+        totalCost,
+        intuition,
+        step1Desc: `Sumamos el costo de los dos tramos perpendiculares de longitud $x$ y el único tramo paralelo de longitud $y$:`,
+        step1Math: `$$C(x, y) = 2 P_{\\perp} x + P_{\\parallel} y = ${fmt(2 * pPerp)} x + ${fmt(pPar)} y$$`,
+        step2Desc: `Utilizamos la restricción de área $A = x \\cdot y = ${fmt(A)}$ para sustituir $y = \\frac{A}{x}$:`,
+        step2Math: `$$C(x) = 2 P_{\\perp} x + \\frac{P_{\\parallel} A}{x} = ${fmt(2 * pPerp)} x + \\frac{${fmt(pPar * A)}}{x}$$`,
+        step3Title: 'Derivada e igualación a cero',
+        step3Desc: `Calculamos las derivadas parciales de $C(x, y)$ y, con $y = y(x)$ dada por la restricción, la derivada total por regla de la cadena; la igualamos a cero:`,
+        step3Math: `$$\\frac{\\partial C}{\\partial x} = 2 P_{\\perp}, \\quad \\frac{\\partial C}{\\partial y} = P_{\\parallel}, \\quad \\frac{dy}{dx} = -\\frac{A}{x^2}$$ $$\\frac{dC}{dx} = \\frac{\\partial C}{\\partial x} + \\frac{\\partial C}{\\partial y}\\frac{dy}{dx} = 2 P_{\\perp} - \\frac{P_{\\parallel} A}{x^2} = 0 \\implies ${fmt(2 * pPerp)} - \\frac{${fmt(pPar * A)}}{x^2} = 0$$`,
+        step4Desc: `Despejamos $x^*$ y sustituimos en $y^* = A / x^*$:`,
+        step4Math: `$$x^* = \\sqrt{\\frac{A P_{\\parallel}}{2 P_{\\perp}}} = \\sqrt{\\frac{(${fmt(A)})(${fmt(pPar)})}{2(${fmt(pPerp)})}} = \\mathbf{${fmt(xOpt, 4)}\\text{ m}}$$ $$y^* = \\frac{${fmt(A)}}{${fmt(xOpt, 4)}} = \\mathbf{${fmt(yOpt, 4)}\\text{ m}}$$`,
+        step5Title: 'Criterio de la segunda derivada',
+        step5Desc: `Evaluamos $C''(x)$ en el punto crítico $x^* = ${fmt(xOpt, 3)}$ para verificar que corresponde al costo mínimo de cercado:`,
+        step5Math: `$$C''(x) = \\frac{d^2C}{dx^2} = \\frac{2 A P_{\\parallel}}{x^3}$$ $$C''(${fmt(xOpt, 3)}) = \\frac{2(${fmt(A)})(${fmt(pPar)})}{(${fmt(xOpt, 3)})^3} = \\mathbf{${fmt(d2C, 4)}} > 0$$`,
+        step5Conclusion: `Dado que $C''(x^*) = ${fmt(d2C, 4)} > 0$, la función de costo es estrictamente convexa en $x^* = ${fmt(xOpt, 3)}\\text{ m}$, confirmando un <strong>mínimo global</strong>.`,
+        breakdown,
+        chart: {
+          xLabel: 'Lado perpendicular x (m)',
+          subtitle: `Mínimo exacto en x* = ${fmt(xOpt)} m con costo $${fmt(totalCost)}`,
+          points: curvePoints,
+          optX: xOpt,
+          optY: totalCost
+        },
+        geometry: {
+          type: 'fence',
+          x: xOpt,
+          y: yOpt,
+          legend: [
+            { color: '#38bdf8', label: 'Borde libre (Río)' },
+            { color: '#34d399', label: `Cerca perpendicular ($${fmt(pPerp)}/m)` },
+            { color: '#fbbf24', label: `Cerca paralela ($${fmt(pPar)}/m)` }
+          ]
+        }
+      };
+    }
+
+
+    /**
+     * =========================================================================
+     * 6. COLORES POR MATERIAL (los mismos en dibujo, leyenda y tabla)
+     * =========================================================================
+     */
+    const MAT = {
+      base: '#2C5D7C', tapa: '#8C96A3', pared: '#3F8F7A', frontal: '#3F8F7A',
+      lateral: '#B5793A', rio: '#5AA6CF', perp: '#3F8F7A', par: '#B5793A'
+    };
+    const INK = '#17202A', PAPER = '#FFFFFF', MUTED = '#5B6772', OPT = '#E3A008';
+
+    function colorFor(name) {
+      if (/Paredes|Manto/i.test(name)) return MAT.pared;
+      if (/perpendicular/i.test(name)) return MAT.perp;
+      if (/paralel/i.test(name)) return MAT.par;
+      if (/Frontal/i.test(name)) return MAT.frontal;
+      if (/laterales/i.test(name)) return MAT.lateral;
+      if (/Borde|Río/.test(name)) return MAT.rio;
+      if (/^Tapa/i.test(name)) return MAT.tapa;
+      return MAT.base;
+    }
+
+    // Mezcla un color hex con blanco (t = 0 color puro, t = 1 blanco)
+    function tint(hex, t) {
+      const n = parseInt(hex.slice(1), 16);
+      const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+      const m = c => Math.round(c + (255 - c) * t);
+      return `rgb(${m(r)}, ${m(g)}, ${m(b)})`;
+    }
+
+    /**
+     * =========================================================================
+     * 7. CONTROLES DE ENTRADA
+     * =========================================================================
+     */
+    function setFill(range) {
+      const min = +range.min, max = +range.max;
+      const p = Math.min(100, Math.max(0, ((+range.value - min) / (max - min)) * 100));
+      range.style.setProperty('--p', p + '%');
+    }
+
+    function buildControlsUI() {
+      const container = document.getElementById('controls-container');
+      const p = state[currentCase];
+
+      const makeSlider = (key, label, unit, min, max, step, val) => `
+        <div class="field">
+          <div class="field-row">
+            <label for="num-${key}">${label}</label>
+            <span class="field-value">
+              <input id="num-${key}" class="num" type="number" min="0.01" step="any" value="${val}" data-key="${key}" inputmode="decimal">
+              <span class="unit">${unit}</span>
+            </span>
+          </div>
+          <input id="ctrl-${key}" type="range" min="${min}" max="${max}" step="${step}" value="${val}" data-key="${key}" aria-label="${label}">
+        </div>`;
+
+      const makeToggle = (key, label, checked) => `
+        <div class="field">
+          <label class="switch-row">
+            <span>${label}</span>
+            <input id="ctrl-${key}" class="switch" type="checkbox" role="switch" ${checked ? 'checked' : ''} data-key="${key}">
+          </label>
+        </div>`;
+
+      if (currentCase === 'case1') {
+        container.innerHTML =
+          makeSlider('V', 'Volumen', 'u³', 32, 1000, 1, p.V) +
+          makeToggle('hasLid', 'Con tapa', p.hasLid) +
+          makeSlider('pBase', 'Precio de la base', '$/u²', 0.5, 15, 0.25, p.pBase) +
+          (p.hasLid ? makeSlider('pLid', 'Precio de la tapa', '$/u²', 0.5, 15, 0.25, p.pLid) : '') +
+          makeSlider('pWall', 'Precio de las paredes', '$/u²', 0.5, 15, 0.25, p.pWall);
+      } else if (currentCase === 'case2') {
+        container.innerHTML =
+          makeSlider('V', 'Volumen', 'u³', 50, 1500, 1, p.V) +
+          makeToggle('hasLid', 'Con tapa', p.hasLid) +
+          makeSlider('pBase', p.hasLid ? 'Precio de base y tapa' : 'Precio de la base', '$/u²', 0.5, 15, 0.25, p.pBase) +
+          makeSlider('pWall', 'Precio del manto', '$/u²', 0.5, 15, 0.25, p.pWall);
+      } else if (currentCase === 'case3') {
+        container.innerHTML =
+          makeSlider('V', 'Volumen', 'u³', 32, 1000, 1, p.V) +
+          makeToggle('hasLid', 'Con tapa', p.hasLid) +
+          makeSlider('pBase', 'Precio de la base', '$/u²', 0.5, 15, 0.25, p.pBase) +
+          (p.hasLid ? makeSlider('pLid', 'Precio de la tapa', '$/u²', 0.5, 15, 0.25, p.pLid) : '') +
+          makeSlider('pFront', 'Caras frontal y trasera (x·z)', '$/u²', 0.5, 15, 0.25, p.pFront) +
+          makeSlider('pSide', 'Caras laterales (y·z)', '$/u²', 0.5, 15, 0.25, p.pSide);
+      } else {
+        container.innerHTML =
+          makeSlider('A', 'Área del terreno', 'm²', 100, 3000, 10, p.A) +
+          makeSlider('pPerp', 'Cerca perpendicular al río', '$/m', 2, 60, 0.5, p.pPerp) +
+          makeSlider('pPar', 'Cerca paralela al río', '$/m', 2, 60, 0.5, p.pPar);
+      }
+
+      container.querySelectorAll('input[type="range"]').forEach(setFill);
+
+      container.querySelectorAll('input').forEach(input => {
+        input.addEventListener('input', (e) => {
+          const key = e.target.dataset.key;
+          if (e.target.type === 'checkbox') {
+            state[currentCase][key] = e.target.checked;
+            buildControlsUI(); // muestra u oculta el precio de la tapa
+          } else {
+            const val = parseFloat(e.target.value);
+            if (!(val > 0)) return; // ignora vacío, cero o negativo (evita dividir entre 0)
+            state[currentCase][key] = val;
+            const twin = document.getElementById((e.target.type === 'range' ? 'num-' : 'ctrl-') + key);
+            if (twin) twin.value = val;
+            const range = document.getElementById('ctrl-' + key);
+            if (range) setFill(range);
+          }
+          updateApplication();
+        });
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 8. DIBUJO TÉCNICO A ESCALA (CANVAS 2D) CON COTAS
+     * =========================================================================
+     */
+    function poly(ctx, pts, fill, stroke = INK, lw = 1.25, dash = null) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) {
+        ctx.setLineDash(dash || []);
+        ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    function arrowHead(ctx, at, dir) {
+      const s = 7, w = 3;
+      ctx.beginPath();
+      ctx.moveTo(at.x, at.y);
+      ctx.lineTo(at.x - dir.x * s - dir.y * w, at.y - dir.y * s + dir.x * w);
+      ctx.lineTo(at.x - dir.x * s + dir.y * w, at.y - dir.y * s - dir.x * w);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function tag(ctx, text, x, y) {
+      ctx.font = '600 13px Archivo, system-ui, sans-serif';
+      const w = ctx.measureText(text).width;
+      ctx.fillStyle = PAPER;
+      ctx.fillRect(x - w / 2 - 4, y - 9, w + 8, 18);
+      ctx.fillStyle = INK;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x, y + 0.5);
+      ctx.textAlign = 'start';
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    // Cota: línea con flechas paralela al segmento a-b, desplazada por "off" (vector en px)
+    function dimension(ctx, a, b, off, text) {
+      const len = Math.hypot(off.x, off.y) || 1;
+      const u = { x: off.x / len, y: off.y / len };
+      const A = { x: a.x + off.x, y: a.y + off.y };
+      const B = { x: b.x + off.x, y: b.y + off.y };
+      ctx.strokeStyle = MUTED; ctx.fillStyle = MUTED; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(a.x + u.x * 4, a.y + u.y * 4); ctx.lineTo(A.x + u.x * 5, A.y + u.y * 5);
+      ctx.moveTo(b.x + u.x * 4, b.y + u.y * 4); ctx.lineTo(B.x + u.x * 5, B.y + u.y * 5);
+      ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+      ctx.stroke();
+      const d = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+      const v = { x: (B.x - A.x) / d, y: (B.y - A.y) / d };
+      arrowHead(ctx, B, v);
+      arrowHead(ctx, A, { x: -v.x, y: -v.y });
+      tag(ctx, text, (A.x + B.x) / 2 + u.x * 12, (A.y + B.y) / 2 + u.y * 12);
+    }
+
+    function drawGeometryCanvas(geo) {
+      const canvas = document.getElementById('geometry-canvas');
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const W = rect.width, H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.lineJoin = 'round';
+
+      const badge = document.getElementById('shape-badge');
+
+      if (geo.type === 'box') {
+        badge.textContent = 'Vista isométrica';
+        const c = Math.cos(Math.PI / 6), s = 0.5;
+        const X = geo.x, Y = geo.y, Z = geo.z;
+        const k = Math.min((W - 170) / ((X + Y) * c), (H - 90) / ((X + Y) * s + Z));
+        const dx = X * k, dy = Y * k, dz = Z * k;
+        const ox = W / 2 - (dx - dy) * c / 2;
+        const oy = H / 2 - ((dx + dy) * s - dz) / 2;
+        const P = (px, py, pz) => ({ x: ox + (px - py) * c, y: oy + (px + py) * s - pz });
+
+        const front = currentCase === 'case3' ? MAT.frontal : MAT.pared;   // cara x·z
+        const side = currentCase === 'case3' ? MAT.lateral : MAT.pared;    // cara y·z
+
+        const floor = [P(0, 0, 0), P(dx, 0, 0), P(dx, dy, 0), P(0, dy, 0)];
+        const backA = [P(0, 0, 0), P(0, dy, 0), P(0, dy, dz), P(0, 0, dz)];   // y·z trasera
+        const backB = [P(0, 0, 0), P(dx, 0, 0), P(dx, 0, dz), P(0, 0, dz)];   // x·z trasera
+        const faceXZ = [P(0, dy, 0), P(dx, dy, 0), P(dx, dy, dz), P(0, dy, dz)];
+        const faceYZ = [P(dx, 0, 0), P(dx, dy, 0), P(dx, dy, dz), P(dx, 0, dz)];
+        const top = [P(0, 0, dz), P(dx, 0, dz), P(dx, dy, dz), P(0, dy, dz)];
+
+        if (!geo.hasLid) {
+          // Caja abierta: se ve el interior (paredes traseras por dentro y el fondo)
+          poly(ctx, backA, tint(side, 0.55));
+          poly(ctx, backB, tint(front, 0.7));
+          poly(ctx, floor, tint(MAT.base, 0.45));
+        } else {
+          poly(ctx, floor, null, MUTED, 1, [4, 4]); // arista oculta
+        }
+        poly(ctx, faceXZ, tint(front, 0.35));
+        poly(ctx, faceYZ, tint(side, 0.15));
+        if (geo.hasLid) poly(ctx, top, tint(MAT.tapa, 0.4));
+        else poly(ctx, top, null, INK, 1.6);
+
+        const nX = currentCase === 'case3' ? 'x' : 'x';
+        const nY = currentCase === 'case3' ? 'y' : 'x';
+        const nZ = currentCase === 'case3' ? 'z' : 'h';
+        dimension(ctx, P(0, dy, 0), P(dx, dy, 0), { x: -c * 26, y: s * 26 }, `${nX} = ${fmt(X)}`);
+        dimension(ctx, P(dx, 0, 0), P(dx, dy, 0), { x: c * 26, y: s * 26 }, `${nY} = ${fmt(Y)}`);
+        dimension(ctx, P(dx, 0, 0), P(dx, 0, dz), { x: 30, y: 0 }, `${nZ} = ${fmt(Z)}`);
+
+      } else if (geo.type === 'cylinder') {
+        badge.textContent = 'Vista en perspectiva';
+        const ratio = 0.28;
+        const k = Math.min((W - 190) / (2 * geo.r), (H - 80) / (geo.h + 2 * ratio * geo.r));
+        const rx = geo.r * k, ry = rx * ratio, ch = geo.h * k;
+        const cx = W / 2 - 20;
+        const topY = H / 2 - ch / 2, botY = H / 2 + ch / 2;
+
+        // Manto con sombreado horizontal para dar volumen
+        const g = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0);
+        g.addColorStop(0, tint(MAT.pared, 0.55));
+        g.addColorStop(0.45, tint(MAT.pared, 0.25));
+        g.addColorStop(1, tint(MAT.pared, 0.05));
+        ctx.beginPath();
+        ctx.moveTo(cx - rx, topY);
+        ctx.lineTo(cx - rx, botY);
+        ctx.ellipse(cx, botY, rx, ry, 0, Math.PI, 0, true);
+        ctx.lineTo(cx + rx, topY);
+        ctx.ellipse(cx, topY, rx, ry, 0, 0, Math.PI, true);
+        ctx.closePath();
+        ctx.fillStyle = g; ctx.fill();
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.25; ctx.stroke();
+
+        // Mitad trasera de la base: arista oculta
+        ctx.beginPath();
+        ctx.ellipse(cx, botY, rx, ry, 0, Math.PI, 0, false);
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = MUTED; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+
+        // Boca superior: tapa o interior visible
+        ctx.beginPath();
+        ctx.ellipse(cx, topY, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = geo.hasLid ? tint(MAT.base, 0.45) : tint(MAT.pared, 0.4);
+        ctx.fill();
+        ctx.strokeStyle = INK; ctx.lineWidth = geo.hasLid ? 1.25 : 1.6; ctx.stroke();
+
+        // Radio sobre la tapa
+        ctx.fillStyle = INK;
+        ctx.beginPath(); ctx.arc(cx, topY, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = INK; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(cx, topY); ctx.lineTo(cx + rx, topY); ctx.stroke();
+        arrowHead(ctx, { x: cx + rx, y: topY }, { x: 1, y: 0 });
+        tag(ctx, `r = ${fmt(geo.r)}`, cx + rx / 2, topY - ry - 14);
+
+        dimension(ctx, { x: cx + rx, y: topY }, { x: cx + rx, y: botY }, { x: 34, y: 0 }, `h = ${fmt(geo.h)}`);
+
+      } else if (geo.type === 'fence') {
+        badge.textContent = 'Vista en planta';
+        const riverH = 40;
+        const k = Math.min((W - 140) / geo.y, (H - riverH - 90) / geo.x);
+        const fx = geo.y * k, fy = geo.x * k;
+        const left = (W - fx) / 2 + 12;
+        const top = 22 + riverH;
+
+        // Río
+        ctx.fillStyle = tint(MAT.rio, 0.78);
+        ctx.fillRect(0, 22, W, riverH);
+        ctx.strokeStyle = MAT.rio; ctx.lineWidth = 1.2;
+        for (let row = 0; row < 2; row++) {
+          ctx.beginPath();
+          const yy = 22 + 13 + row * 14;
+          for (let xx = 0; xx <= W; xx += 4) {
+            const yv = yy + Math.sin((xx + row * 18) / 11) * 2.2;
+            xx === 0 ? ctx.moveTo(xx, yv) : ctx.lineTo(xx, yv);
+          }
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#1F5D80';
+        ctx.font = '600 13px Archivo, system-ui, sans-serif';
+        ctx.fillText('Río (sin cerca)', 14, 18);
+
+        // Terreno
+        ctx.fillStyle = '#F1F5EE';
+        ctx.fillRect(left, top, fx, fy);
+
+        const fence = (x1, y1, x2, y2, col) => {
+          ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          const n = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1) / 22));
+          ctx.fillStyle = col;
+          for (let i = 0; i <= n; i++) {
+            const px = x1 + (x2 - x1) * i / n, py = y1 + (y2 - y1) * i / n;
+            ctx.fillRect(px - 3, py - 3, 6, 6);
+          }
+          ctx.lineCap = 'butt';
+        };
+        fence(left, top, left, top + fy, MAT.perp);
+        fence(left + fx, top, left + fx, top + fy, MAT.perp);
+        fence(left, top + fy, left + fx, top + fy, MAT.par);
+
+        dimension(ctx, { x: left, y: top }, { x: left, y: top + fy }, { x: -30, y: 0 }, `x = ${fmt(geo.x)} m`);
+        dimension(ctx, { x: left, y: top + fy }, { x: left + fx, y: top + fy }, { x: 0, y: 28 }, `y = ${fmt(geo.y)} m`);
+      }
+
+      document.getElementById('canvas-legend').innerHTML = geo.legend.map(item =>
+        `<span><i class="sw" style="background:${colorFor(item.label)}"></i>${item.label}</span>`
+      ).join('');
+    }
+
+    /**
+     * =========================================================================
+     * 9. CURVA DE COSTO (CHART.JS)
+     * =========================================================================
+     */
+    // Línea vertical punteada en la dimensión óptima
+    const optimumLine = {
+      id: 'optimumLine',
+      afterDatasetsDraw(chart) {
+        const pt = chart.data.datasets[1].data[0];
+        if (!pt) return;
+        const { ctx, scales: { x, y } } = chart;
+        const px = x.getPixelForValue(pt.x), py = y.getPixelForValue(pt.y);
+        ctx.save();
+        ctx.strokeStyle = OPT; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(px, py + 8); ctx.lineTo(px, y.bottom); ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    function updateChart(chartData) {
+      document.getElementById('chart-subtitle').textContent = chartData.subtitle;
+      const optPoint = [{ x: chartData.optX, y: chartData.optY }];
+
+      if (typeof Chart === 'undefined') return;
+
+      if (costChartInstance) {
+        costChartInstance.data.datasets[0].data = chartData.points;
+        costChartInstance.data.datasets[1].data = optPoint;
+        costChartInstance.options.scales.x.title.text = chartData.xLabel;
+        costChartInstance.update('none');
+        return;
+      }
+
+      const font = { family: 'Archivo, system-ui, sans-serif', size: 12 };
+      costChartInstance = new Chart(document.getElementById('cost-chart'), {
+        type: 'line',
+        data: {
+          datasets: [
+            {
+              label: 'Costo total',
+              data: chartData.points,
+              borderColor: MAT.base,
+              backgroundColor: 'rgba(44, 93, 124, 0.08)',
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: true,
+              tension: 0.35
+            },
+            {
+              label: 'Mínimo',
+              data: optPoint,
+              borderColor: INK,
+              backgroundColor: OPT,
+              pointRadius: 7,
+              pointHoverRadius: 8,
+              pointBorderWidth: 2,
+              showLine: false
+            }
+          ]
+        },
+        plugins: [optimumLine],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: { mode: 'nearest', intersect: false },
+          plugins: {
+            legend: { position: 'top', align: 'end', labels: { color: MUTED, font, boxWidth: 12, boxHeight: 12, usePointStyle: true } },
+            tooltip: {
+              backgroundColor: INK, titleFont: font, bodyFont: font, padding: 10, displayColors: false,
+              callbacks: {
+                title: () => '',
+                label: (c) => `Dimensión ${fmt(c.parsed.x)}  ·  costo $${fmt(c.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              type: 'linear',
+              title: { display: true, text: chartData.xLabel, color: MUTED, font },
+              ticks: { color: MUTED, font },
+              grid: { color: '#EEF1F4' },
+              border: { color: '#B9C3CB' }
+            },
+            y: {
+              title: { display: true, text: 'Costo ($)', color: MUTED, font },
+              ticks: { color: MUTED, font },
+              grid: { color: '#EEF1F4' },
+              border: { color: '#B9C3CB' }
+            }
+          }
+        }
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 10. ACTUALIZACIÓN DE TODA LA PÁGINA
+     * =========================================================================
+     */
+    function updateApplication() {
+      let result;
+      if (currentCase === 'case1') result = solveCase1(state.case1);
+      else if (currentCase === 'case2') result = solveCase2(state.case2);
+      else if (currentCase === 'case3') result = solveCase3(state.case3);
+      else result = solveCase4(state.case4);
+
+      document.getElementById('problem-statement').innerHTML = result.statement;
+      document.getElementById('intuition-text').innerHTML = result.intuition;
+      document.getElementById('optimal-dimensions-hero').textContent = result.heroDimensions.replace(/\s{2,}/g, ' ');
+      document.getElementById('optimal-constraint-check').textContent = result.constraintCheck;
+      document.getElementById('optimal-cost-hero').textContent = `$${fmt(result.totalCost, 2)}`;
+
+      ['1', '2', '4'].forEach(n => {
+        document.getElementById(`step${n}-desc`).innerHTML = result[`step${n}Desc`];
+        document.getElementById(`step${n}-math`).innerHTML = result[`step${n}Math`];
+      });
+      document.getElementById('step3-title').textContent = result.step3Title;
+      document.getElementById('step3-desc').innerHTML = result.step3Desc;
+      document.getElementById('step3-math').innerHTML = result.step3Math;
+      document.getElementById('step5-title').textContent = result.step5Title;
+      document.getElementById('step5-desc').innerHTML = result.step5Desc;
+      document.getElementById('step5-math').innerHTML = result.step5Math;
+      document.getElementById('step5-conclusion').innerHTML = result.step5Conclusion;
+
+      // Paso 6: tabla de materiales
+      document.getElementById('breakdown-tbody').innerHTML = result.breakdown.map(row => {
+        const pct = result.totalCost > 0 ? (row.sub / result.totalCost) * 100 : 0;
+        const col = colorFor(row.name);
+        return `
+          <tr>
+            <td><span class="comp"><i class="sw" style="background:${col}"></i>${row.name}</span></td>
+            <td>${row.qty}</td>
+            <td>${row.unit}</td>
+            <td>$${fmt(row.sub, 2)}</td>
+            <td><span class="share">${fmt(pct, 1)}%<span class="bar"><i style="width:${pct}%;background:${col}"></i></span></span></td>
+          </tr>`;
+      }).join('');
+      document.getElementById('breakdown-tfoot').innerHTML = `
+        <tr><td>Costo mínimo total</td><td></td><td></td><td>$${fmt(result.totalCost, 2)}</td><td>100.0%</td></tr>`;
+
+      // KaTeX solo en los bloques que cambian
+      ['problem-statement', 'intuition-text',
+       'step1-desc', 'step1-math', 'step2-desc', 'step2-math', 'step3-desc', 'step3-math',
+       'step4-desc', 'step4-math', 'step5-desc', 'step5-math', 'step5-conclusion', 'breakdown-tbody'
+      ].forEach(id => renderMathInElementSafe(document.getElementById(id)));
+
+      drawGeometryCanvas(result.geometry);
+      updateChart(result.chart);
+    }
+
+    /**
+     * =========================================================================
+     * 11. EVENTOS: CASOS, RESTAURAR, MODAL DE CÓDIGO
+     * =========================================================================
+     */
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => { t.classList.remove('active'); t.removeAttribute('aria-current'); });
+        tab.classList.add('active');
+        tab.setAttribute('aria-current', 'true');
+        currentCase = tab.dataset.case;
+        buildControlsUI();
+        updateApplication();
+      });
+    });
+
+    document.getElementById('btn-reset-default').addEventListener('click', () => {
+      state[currentCase] = JSON.parse(JSON.stringify(DEFAULT_STATE[currentCase]));
+      buildControlsUI();
+      updateApplication();
+    });
+
+    const modal = document.getElementById('code-modal');
+    const closeModal = () => modal.classList.remove('open');
+    document.getElementById('btn-show-code').addEventListener('click', () => {
+      const fnMap = {
+        case1: { title: 'Caso 1: caja de base cuadrada (solveCase1)', fn: solveCase1 },
+        case2: { title: 'Caso 2: cilindro (solveCase2)', fn: solveCase2 },
+        case3: { title: 'Caso 3: caja con Lagrange (solveCase3)', fn: solveCase3 },
+        case4: { title: 'Caso 4: cercado junto a un río (solveCase4)', fn: solveCase4 }
+      };
+      document.getElementById('modal-code-title').textContent = fnMap[currentCase].title;
+      document.getElementById('modal-code-content').textContent = fnMap[currentCase].fn.toString();
+      modal.classList.add('open');
+      document.getElementById('btn-close-modal').focus();
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+    document.getElementById('btn-copy-code').addEventListener('click', async () => {
+      const text = document.getElementById('modal-code-content').textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const temp = document.createElement('textarea');
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+      }
+      const btn = document.getElementById('btn-copy-code');
+      btn.textContent = 'Código copiado';
+      setTimeout(() => { btn.textContent = 'Copiar código'; }, 1600);
+    });
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(updateApplication, 150);
+    });
+
+    window.addEventListener('load', () => {
+      buildControlsUI();
+      updateApplication();
+    });
+  </script>
+</body>
+</html>
